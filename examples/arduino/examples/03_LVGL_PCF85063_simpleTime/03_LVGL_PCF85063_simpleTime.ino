@@ -19,10 +19,7 @@ int buttonStableState = HIGH;
 uint32_t buttonLastChange = 0;
 bool launcherVisible = false;
 
-uint32_t screenWidth;
-uint32_t screenHeight;
-uint32_t bufSize;
-
+uint32_t screenWidth, screenHeight, bufSize;
 lv_display_t *disp;
 lv_color_t *disp_draw_buf;
 
@@ -79,7 +76,7 @@ uint32_t millis_cb(void) {
 }
 
 void my_disp_flush(
-  lv_display_t *disp,
+  lv_display_t *display,
   const lv_area_t *area,
   uint8_t *px_map
 ) {
@@ -88,11 +85,12 @@ void my_disp_flush(
   uint32_t h = lv_area_get_height(area);
 
   gfx->draw16bitRGBBitmap(
-    area->x1, area->y1, (uint16_t *)px_map, w, h
+    area->x1, area->y1,
+    (uint16_t *)px_map, w, h
   );
 #endif
 
-  lv_disp_flush_ready(disp);
+  lv_disp_flush_ready(display);
 }
 
 void my_touchpad_read(
@@ -107,7 +105,7 @@ void my_touchpad_read(
     FT3168->Arduino_IIC_Touch::Value_Information::TOUCH_COORDINATE_Y
   );
 
-  if (FT3168->IIC_Interrupt_Flag == true) {
+  if (FT3168->IIC_Interrupt_Flag) {
     FT3168->IIC_Interrupt_Flag = false;
     data->state = LV_INDEV_STATE_PR;
     data->point.x = touchX;
@@ -131,7 +129,69 @@ void rounder_event_cb(lv_event_t *e) {
   area->y2 = ((y2 >> 1) << 1) + 1;
 }
 
-// Return from an app to launcher
+// Decorative neon ring
+void addRing(
+  lv_obj_t *parent,
+  int size,
+  int width,
+  uint32_t color,
+  int opacity
+) {
+  lv_obj_t *ring = lv_obj_create(parent);
+
+  lv_obj_set_size(ring, size, size);
+  lv_obj_center(ring);
+
+  lv_obj_set_style_radius(
+    ring, LV_RADIUS_CIRCLE, LV_PART_MAIN
+  );
+
+  lv_obj_set_style_bg_opa(
+    ring, LV_OPA_TRANSP, LV_PART_MAIN
+  );
+
+  lv_obj_set_style_border_width(
+    ring, width, LV_PART_MAIN
+  );
+
+  lv_obj_set_style_border_color(
+    ring, lv_color_hex(color), LV_PART_MAIN
+  );
+
+  lv_obj_set_style_border_opa(
+    ring, opacity, LV_PART_MAIN
+  );
+
+  lv_obj_set_style_pad_all(ring, 0, LV_PART_MAIN);
+  lv_obj_clear_flag(ring, LV_OBJ_FLAG_CLICKABLE);
+}
+
+// Decorative neon bar
+void addAccentBar(
+  lv_obj_t *parent,
+  int x,
+  int y,
+  int w,
+  uint32_t color,
+  int opacity
+) {
+  lv_obj_t *bar = lv_obj_create(parent);
+
+  lv_obj_set_size(bar, w, 3);
+  lv_obj_set_pos(bar, x, y);
+
+  lv_obj_set_style_radius(bar, 2, LV_PART_MAIN);
+  lv_obj_set_style_bg_color(
+    bar, lv_color_hex(color), LV_PART_MAIN
+  );
+  lv_obj_set_style_bg_opa(
+    bar, opacity, LV_PART_MAIN
+  );
+  lv_obj_set_style_border_width(bar, 0, LV_PART_MAIN);
+
+  lv_obj_clear_flag(bar, LV_OBJ_FLAG_CLICKABLE);
+}
+
 void backToMenu(lv_event_t *e) {
   if (menuScreen != NULL) {
     lv_scr_load(menuScreen);
@@ -143,7 +203,6 @@ void backToMenu(lv_event_t *e) {
   }
 }
 
-// Open an app placeholder
 void openApp(lv_event_t *e) {
   const char *appName =
     (const char *)lv_event_get_user_data(e);
@@ -151,31 +210,42 @@ void openApp(lv_event_t *e) {
   appScreen = lv_obj_create(NULL);
 
   lv_obj_set_style_bg_color(
-    appScreen, lv_color_hex(0x02040B), LV_PART_MAIN
+    appScreen, lv_color_hex(0x030611), LV_PART_MAIN
   );
 
   lv_obj_t *brand = lv_label_create(appScreen);
-  lv_label_set_text(brand, "PRO13 SYSTEM");
+  lv_label_set_text(brand, "P R O 1 3");
+
   lv_obj_set_style_text_color(
-    brand, lv_color_hex(0x806CFF), LV_PART_MAIN
+    brand, lv_color_hex(0x8978FF), LV_PART_MAIN
   );
+
+  lv_obj_set_style_text_font(
+    brand, &lv_font_montserrat_20, LV_PART_MAIN
+  );
+
   lv_obj_align(brand, LV_ALIGN_TOP_MID, 0, 75);
 
   lv_obj_t *title = lv_label_create(appScreen);
   lv_label_set_text(title, appName);
+
   lv_obj_set_style_text_color(
-    title, lv_color_hex(0x00E5FF), LV_PART_MAIN
+    title, lv_color_hex(0x21E8FF), LV_PART_MAIN
   );
+
   lv_obj_set_style_text_font(
     title, &lv_font_montserrat_28, LV_PART_MAIN
   );
+
   lv_obj_align(title, LV_ALIGN_CENTER, 0, -35);
 
   lv_obj_t *message = lv_label_create(appScreen);
   lv_label_set_text(message, "COMING SOON");
+
   lv_obj_set_style_text_color(
-    message, lv_color_hex(0xA0A9C5), LV_PART_MAIN
+    message, lv_color_hex(0xA8B4D6), LV_PART_MAIN
   );
+
   lv_obj_align(message, LV_ALIGN_CENTER, 0, 25);
 
   lv_obj_t *backButton = lv_button_create(appScreen);
@@ -183,23 +253,28 @@ void openApp(lv_event_t *e) {
   lv_obj_align(backButton, LV_ALIGN_BOTTOM_MID, 0, -45);
 
   lv_obj_set_style_bg_color(
-    backButton, lv_color_hex(0x10172B), LV_PART_MAIN
+    backButton, lv_color_hex(0x111B35), LV_PART_MAIN
   );
+
   lv_obj_set_style_border_color(
-    backButton, lv_color_hex(0x00DFFF), LV_PART_MAIN
+    backButton, lv_color_hex(0x19DFFF), LV_PART_MAIN
   );
+
   lv_obj_set_style_border_width(
     backButton, 2, LV_PART_MAIN
   );
+
   lv_obj_set_style_radius(
     backButton, 18, LV_PART_MAIN
   );
 
   lv_obj_t *backLabel = lv_label_create(backButton);
   lv_label_set_text(backLabel, "BACK");
+
   lv_obj_set_style_text_color(
     backLabel, lv_color_hex(0xFFFFFF), LV_PART_MAIN
   );
+
   lv_obj_center(backLabel);
 
   lv_obj_add_event_cb(
@@ -209,7 +284,6 @@ void openApp(lv_event_t *e) {
   lv_scr_load(appScreen);
 }
 
-// Create neon launcher button
 void createAppButton(
   const char *name,
   int x,
@@ -221,11 +295,11 @@ void createAppButton(
   lv_obj_set_pos(btn, x, y);
 
   lv_obj_set_style_bg_color(
-    btn, lv_color_hex(0x10172B), LV_PART_MAIN
+    btn, lv_color_hex(0x101A32), LV_PART_MAIN
   );
 
   lv_obj_set_style_border_color(
-    btn, lv_color_hex(0x00DFFF), LV_PART_MAIN
+    btn, lv_color_hex(0x19DFFF), LV_PART_MAIN
   );
 
   lv_obj_set_style_border_width(
@@ -240,6 +314,18 @@ void createAppButton(
     btn, lv_color_hex(0xFFFFFF), LV_PART_MAIN
   );
 
+  lv_obj_set_style_shadow_color(
+    btn, lv_color_hex(0x245BFF), LV_PART_MAIN
+  );
+
+  lv_obj_set_style_shadow_width(
+    btn, 10, LV_PART_MAIN
+  );
+
+  lv_obj_set_style_shadow_opa(
+    btn, LV_OPA_30, LV_PART_MAIN
+  );
+
   lv_obj_t *txt = lv_label_create(btn);
   lv_label_set_text(txt, name);
   lv_obj_center(txt);
@@ -249,30 +335,34 @@ void createAppButton(
   );
 }
 
-// Build launcher
 void createMenu() {
   menuScreen = lv_obj_create(NULL);
 
   lv_obj_set_style_bg_color(
-    menuScreen, lv_color_hex(0x02040B), LV_PART_MAIN
+    menuScreen, lv_color_hex(0x030611), LV_PART_MAIN
   );
 
   lv_obj_t *heading = lv_label_create(menuScreen);
   lv_label_set_text(heading, "PRO13");
+
   lv_obj_set_style_text_color(
-    heading, lv_color_hex(0x00E5FF), LV_PART_MAIN
+    heading, lv_color_hex(0x21E8FF), LV_PART_MAIN
   );
+
   lv_obj_set_style_text_font(
     heading, &lv_font_montserrat_32, LV_PART_MAIN
   );
-  lv_obj_align(heading, LV_ALIGN_TOP_MID, 0, 25);
+
+  lv_obj_align(heading, LV_ALIGN_TOP_MID, 0, 24);
 
   lv_obj_t *subtitle = lv_label_create(menuScreen);
   lv_label_set_text(subtitle, "NEON COMMAND CENTER");
+
   lv_obj_set_style_text_color(
-    subtitle, lv_color_hex(0x806CFF), LV_PART_MAIN
+    subtitle, lv_color_hex(0xA18BFF), LV_PART_MAIN
   );
-  lv_obj_align(subtitle, LV_ALIGN_TOP_MID, 0, 68);
+
+  lv_obj_align(subtitle, LV_ALIGN_TOP_MID, 0, 67);
 
   createAppButton("WEATHER", 20, 115);
   createAppButton("NOTES", 215, 115);
@@ -282,10 +372,12 @@ void createMenu() {
   createAppButton("SETTINGS", 215, 285);
 
   lv_obj_t *hint = lv_label_create(menuScreen);
-  lv_label_set_text(hint, "BOOT  /  CLOCK");
+  lv_label_set_text(hint, "PRESS BOOT TO RETURN");
+
   lv_obj_set_style_text_color(
-    hint, lv_color_hex(0x8995B5), LV_PART_MAIN
+    hint, lv_color_hex(0x7F8BAA), LV_PART_MAIN
   );
+
   lv_obj_align(hint, LV_ALIGN_BOTTOM_MID, 0, -20);
 }
 
@@ -310,7 +402,7 @@ void setup() {
 
   Wire.begin(IIC_SDA, IIC_SCL);
 
-  while (FT3168->begin() == false) {
+  while (!FT3168->begin()) {
     USBSerial.println("Touch initialization failed");
     delay(2000);
   }
@@ -327,16 +419,7 @@ void setup() {
     }
   }
 
-  uint16_t year = 2025;
-  uint8_t month = 7;
-  uint8_t day = 21;
-  uint8_t hour = 11;
-  uint8_t minute = 9;
-  uint8_t second = 41;
-
-  rtc.setDateTime(
-    year, month, day, hour, minute, second
-  );
+  rtc.setDateTime(2025, 7, 21, 11, 9, 41);
 
   lv_init();
   lv_tick_set_cb(millis_cb);
@@ -403,41 +486,59 @@ void setup() {
     disp, rounder_event_cb, LV_EVENT_INVALIDATE_AREA, NULL
   );
 
-  // Minimal neon clock face
+  // Neon clock screen
   clockScreen = lv_scr_act();
 
   lv_obj_set_style_bg_color(
-    clockScreen, lv_color_hex(0x02040B), LV_PART_MAIN
+    clockScreen, lv_color_hex(0x030611), LV_PART_MAIN
   );
+
+  addRing(clockScreen, 350, 2, 0x172B59, LV_OPA_50);
+  addRing(clockScreen, 300, 2, 0x164D78, LV_OPA_60);
+  addRing(clockScreen, 250, 3, 0x6B4DFF, LV_OPA_50);
+
+  addAccentBar(clockScreen, 45, 150, 65, 0x19DFFF, LV_OPA_80);
+  addAccentBar(clockScreen, 300, 150, 65, 0x8A62FF, LV_OPA_80);
+  addAccentBar(clockScreen, 65, 355, 45, 0x8A62FF, LV_OPA_70);
+  addAccentBar(clockScreen, 300, 355, 45, 0x19DFFF, LV_OPA_70);
 
   lv_obj_t *brand = lv_label_create(clockScreen);
   lv_label_set_text(brand, "P R O 1 3");
+
   lv_obj_set_style_text_color(
-    brand, lv_color_hex(0x806CFF), LV_PART_MAIN
+    brand, lv_color_hex(0xA18BFF), LV_PART_MAIN
   );
+
   lv_obj_set_style_text_font(
     brand, &lv_font_montserrat_20, LV_PART_MAIN
   );
-  lv_obj_align(brand, LV_ALIGN_TOP_MID, 0, 100);
+
+  lv_obj_align(brand, LV_ALIGN_TOP_MID, 0, 115);
 
   timeLabel = lv_label_create(clockScreen);
   lv_label_set_text(timeLabel, "11:09:41");
+
   lv_obj_set_style_text_color(
-    timeLabel, lv_color_hex(0x00E5FF), LV_PART_MAIN
+    timeLabel, lv_color_hex(0x39F2FF), LV_PART_MAIN
   );
+
   lv_obj_set_style_text_font(
     timeLabel, &lv_font_montserrat_40, LV_PART_MAIN
   );
-  lv_obj_align(timeLabel, LV_ALIGN_CENTER, 0, -15);
+
+  lv_obj_align(timeLabel, LV_ALIGN_CENTER, 0, -10);
 
   dateLabel = lv_label_create(clockScreen);
   lv_label_set_text(dateLabel, "21 / 07 / 2025");
+
   lv_obj_set_style_text_color(
-    dateLabel, lv_color_hex(0x9A9FC5), LV_PART_MAIN
+    dateLabel, lv_color_hex(0xC0C8E8), LV_PART_MAIN
   );
+
   lv_obj_set_style_text_font(
     dateLabel, &lv_font_montserrat_20, LV_PART_MAIN
   );
+
   lv_obj_align(dateLabel, LV_ALIGN_CENTER, 0, 55);
 
   createMenu();
@@ -467,7 +568,6 @@ void loop() {
 
   delay(5);
 
-  // BOOT button
   int reading = digitalRead(BOOT_BUTTON_PIN);
 
   if (reading != buttonLastReading) {
@@ -492,7 +592,6 @@ void loop() {
     }
   }
 
-  // Refresh clock once per second
   if (millis() - lastMillis > 1000) {
     lastMillis = millis();
 
