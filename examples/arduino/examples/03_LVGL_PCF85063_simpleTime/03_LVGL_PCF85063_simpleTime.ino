@@ -3,7 +3,6 @@
 #include <Arduino.h>
 #include "pin_config.h"
 #include <lvgl.h>
-
 #include "Arduino_GFX_Library.h"
 #include "Arduino_DriveBus_Library.h"
 #include "lv_conf.h"
@@ -13,7 +12,6 @@
 
 HWCDC USBSerial;
 
-// BOOT button
 #define BOOT_BUTTON_PIN 0
 
 int buttonLastReading = HIGH;
@@ -27,8 +25,9 @@ uint32_t bufSize;
 
 lv_display_t *disp;
 lv_color_t *disp_draw_buf;
-lv_obj_t *label;
 
+lv_obj_t *timeLabel;
+lv_obj_t *dateLabel;
 lv_obj_t *clockScreen;
 lv_obj_t *menuScreen;
 lv_obj_t *appScreen = NULL;
@@ -132,7 +131,7 @@ void rounder_event_cb(lv_event_t *e) {
   area->y2 = ((y2 >> 1) << 1) + 1;
 }
 
-// Return to the app menu
+// Return from an app to launcher
 void backToMenu(lv_event_t *e) {
   if (menuScreen != NULL) {
     lv_scr_load(menuScreen);
@@ -144,7 +143,7 @@ void backToMenu(lv_event_t *e) {
   }
 }
 
-// Temporary app screen
+// Open an app placeholder
 void openApp(lv_event_t *e) {
   const char *appName =
     (const char *)lv_event_get_user_data(e);
@@ -152,8 +151,15 @@ void openApp(lv_event_t *e) {
   appScreen = lv_obj_create(NULL);
 
   lv_obj_set_style_bg_color(
-    appScreen, lv_color_hex(0x050816), LV_PART_MAIN
+    appScreen, lv_color_hex(0x02040B), LV_PART_MAIN
   );
+
+  lv_obj_t *brand = lv_label_create(appScreen);
+  lv_label_set_text(brand, "PRO13 SYSTEM");
+  lv_obj_set_style_text_color(
+    brand, lv_color_hex(0x806CFF), LV_PART_MAIN
+  );
+  lv_obj_align(brand, LV_ALIGN_TOP_MID, 0, 75);
 
   lv_obj_t *title = lv_label_create(appScreen);
   lv_label_set_text(title, appName);
@@ -163,21 +169,37 @@ void openApp(lv_event_t *e) {
   lv_obj_set_style_text_font(
     title, &lv_font_montserrat_28, LV_PART_MAIN
   );
-  lv_obj_align(title, LV_ALIGN_CENTER, 0, -40);
+  lv_obj_align(title, LV_ALIGN_CENTER, 0, -35);
 
   lv_obj_t *message = lv_label_create(appScreen);
-  lv_label_set_text(message, "Coming soon");
+  lv_label_set_text(message, "COMING SOON");
   lv_obj_set_style_text_color(
-    message, lv_color_hex(0xFFFFFF), LV_PART_MAIN
+    message, lv_color_hex(0xA0A9C5), LV_PART_MAIN
   );
-  lv_obj_align(message, LV_ALIGN_CENTER, 0, 10);
+  lv_obj_align(message, LV_ALIGN_CENTER, 0, 25);
 
   lv_obj_t *backButton = lv_button_create(appScreen);
-  lv_obj_set_size(backButton, 130, 55);
-  lv_obj_align(backButton, LV_ALIGN_BOTTOM_MID, 0, -35);
+  lv_obj_set_size(backButton, 150, 60);
+  lv_obj_align(backButton, LV_ALIGN_BOTTOM_MID, 0, -45);
+
+  lv_obj_set_style_bg_color(
+    backButton, lv_color_hex(0x10172B), LV_PART_MAIN
+  );
+  lv_obj_set_style_border_color(
+    backButton, lv_color_hex(0x00DFFF), LV_PART_MAIN
+  );
+  lv_obj_set_style_border_width(
+    backButton, 2, LV_PART_MAIN
+  );
+  lv_obj_set_style_radius(
+    backButton, 18, LV_PART_MAIN
+  );
 
   lv_obj_t *backLabel = lv_label_create(backButton);
   lv_label_set_text(backLabel, "BACK");
+  lv_obj_set_style_text_color(
+    backLabel, lv_color_hex(0xFFFFFF), LV_PART_MAIN
+  );
   lv_obj_center(backLabel);
 
   lv_obj_add_event_cb(
@@ -187,7 +209,7 @@ void openApp(lv_event_t *e) {
   lv_scr_load(appScreen);
 }
 
-// Create an app menu button
+// Create neon launcher button
 void createAppButton(
   const char *name,
   int x,
@@ -199,14 +221,24 @@ void createAppButton(
   lv_obj_set_pos(btn, x, y);
 
   lv_obj_set_style_bg_color(
-    btn, lv_color_hex(0x142044), LV_PART_MAIN
+    btn, lv_color_hex(0x10172B), LV_PART_MAIN
   );
 
   lv_obj_set_style_border_color(
     btn, lv_color_hex(0x00DFFF), LV_PART_MAIN
   );
 
-  lv_obj_set_style_border_width(btn, 2, LV_PART_MAIN);
+  lv_obj_set_style_border_width(
+    btn, 2, LV_PART_MAIN
+  );
+
+  lv_obj_set_style_radius(
+    btn, 18, LV_PART_MAIN
+  );
+
+  lv_obj_set_style_text_color(
+    btn, lv_color_hex(0xFFFFFF), LV_PART_MAIN
+  );
 
   lv_obj_t *txt = lv_label_create(btn);
   lv_label_set_text(txt, name);
@@ -217,12 +249,12 @@ void createAppButton(
   );
 }
 
-// Build the Pro13 app menu
+// Build launcher
 void createMenu() {
   menuScreen = lv_obj_create(NULL);
 
   lv_obj_set_style_bg_color(
-    menuScreen, lv_color_hex(0x050816), LV_PART_MAIN
+    menuScreen, lv_color_hex(0x02040B), LV_PART_MAIN
   );
 
   lv_obj_t *heading = lv_label_create(menuScreen);
@@ -235,15 +267,22 @@ void createMenu() {
   );
   lv_obj_align(heading, LV_ALIGN_TOP_MID, 0, 25);
 
-  createAppButton("Weather", 20, 100);
-  createAppButton("Notes", 215, 100);
-  createAppButton("Timer", 20, 185);
-  createAppButton("Calculator", 215, 185);
-  createAppButton("Calendar", 20, 270);
-  createAppButton("Settings", 215, 270);
+  lv_obj_t *subtitle = lv_label_create(menuScreen);
+  lv_label_set_text(subtitle, "NEON COMMAND CENTER");
+  lv_obj_set_style_text_color(
+    subtitle, lv_color_hex(0x806CFF), LV_PART_MAIN
+  );
+  lv_obj_align(subtitle, LV_ALIGN_TOP_MID, 0, 68);
+
+  createAppButton("WEATHER", 20, 115);
+  createAppButton("NOTES", 215, 115);
+  createAppButton("TIMER", 20, 200);
+  createAppButton("CALCULATOR", 215, 200);
+  createAppButton("CALENDAR", 20, 285);
+  createAppButton("SETTINGS", 215, 285);
 
   lv_obj_t *hint = lv_label_create(menuScreen);
-  lv_label_set_text(hint, "Press BOOT to return");
+  lv_label_set_text(hint, "BOOT  /  CLOCK");
   lv_obj_set_style_text_color(
     hint, lv_color_hex(0x8995B5), LV_PART_MAIN
   );
@@ -288,7 +327,6 @@ void setup() {
     }
   }
 
-  // Original RTC starting date and time
   uint16_t year = 2025;
   uint8_t month = 7;
   uint8_t day = 21;
@@ -365,20 +403,43 @@ void setup() {
     disp, rounder_event_cb, LV_EVENT_INVALIDATE_AREA, NULL
   );
 
-  // Clock screen
+  // Minimal neon clock face
   clockScreen = lv_scr_act();
 
-  label = lv_label_create(clockScreen);
-  lv_label_set_text(label, "Starting Pro13...");
+  lv_obj_set_style_bg_color(
+    clockScreen, lv_color_hex(0x02040B), LV_PART_MAIN
+  );
+
+  lv_obj_t *brand = lv_label_create(clockScreen);
+  lv_label_set_text(brand, "P R O 1 3");
   lv_obj_set_style_text_color(
-    label, lv_color_hex(0x00E5FF), LV_PART_MAIN
+    brand, lv_color_hex(0x806CFF), LV_PART_MAIN
   );
   lv_obj_set_style_text_font(
-    label, &lv_font_montserrat_40, LV_PART_MAIN
+    brand, &lv_font_montserrat_20, LV_PART_MAIN
   );
-  lv_obj_align(label, LV_ALIGN_CENTER, 0, 0);
+  lv_obj_align(brand, LV_ALIGN_TOP_MID, 0, 100);
 
-  // Create app menu
+  timeLabel = lv_label_create(clockScreen);
+  lv_label_set_text(timeLabel, "11:09:41");
+  lv_obj_set_style_text_color(
+    timeLabel, lv_color_hex(0x00E5FF), LV_PART_MAIN
+  );
+  lv_obj_set_style_text_font(
+    timeLabel, &lv_font_montserrat_40, LV_PART_MAIN
+  );
+  lv_obj_align(timeLabel, LV_ALIGN_CENTER, 0, -15);
+
+  dateLabel = lv_label_create(clockScreen);
+  lv_label_set_text(dateLabel, "21 / 07 / 2025");
+  lv_obj_set_style_text_color(
+    dateLabel, lv_color_hex(0x9A9FC5), LV_PART_MAIN
+  );
+  lv_obj_set_style_text_font(
+    dateLabel, &lv_font_montserrat_20, LV_PART_MAIN
+  );
+  lv_obj_align(dateLabel, LV_ALIGN_CENTER, 0, 55);
+
   createMenu();
 
   USBSerial.println("Pro13 setup complete");
@@ -406,7 +467,7 @@ void loop() {
 
   delay(5);
 
-  // Check BOOT button with debounce
+  // BOOT button
   int reading = digitalRead(BOOT_BUTTON_PIN);
 
   if (reading != buttonLastReading) {
@@ -431,26 +492,32 @@ void loop() {
     }
   }
 
-  // Update clock once per second
+  // Refresh clock once per second
   if (millis() - lastMillis > 1000) {
     lastMillis = millis();
 
     RTC_DateTime datetime = rtc.getDateTime();
 
-    char buf[32];
+    char timeBuf[16];
+    char dateBuf[24];
 
     snprintf(
-      buf,
-      sizeof(buf),
-      "%02d:%02d:%02d\n%02d-%02d-%04d",
+      timeBuf, sizeof(timeBuf),
+      "%02d:%02d:%02d",
       datetime.getHour(),
       datetime.getMinute(),
-      datetime.getSecond(),
+      datetime.getSecond()
+    );
+
+    snprintf(
+      dateBuf, sizeof(dateBuf),
+      "%02d / %02d / %04d",
       datetime.getDay(),
       datetime.getMonth(),
       datetime.getYear()
     );
 
-    lv_label_set_text(label, buf);
+    lv_label_set_text(timeLabel, timeBuf);
+    lv_label_set_text(dateLabel, dateBuf);
   }
 }
