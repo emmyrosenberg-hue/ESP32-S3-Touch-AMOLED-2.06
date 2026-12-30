@@ -30,6 +30,10 @@ lv_obj_t *menuScreen;
 lv_obj_t *appScreen = NULL;
 
 lv_obj_t *rings[3];
+lv_obj_t *introScreen;
+lv_obj_t *introRings[3];
+lv_timer_t *introAnimationTimer = NULL;
+uint8_t introAnimationPhase = 0;
 
 SensorPCF85063 rtc;
 uint32_t lastMillis = 0;
@@ -210,6 +214,114 @@ void animateRings(lv_timer_t *timer) {
   lv_obj_set_style_border_opa(
     rings[2], 100 + pulse, LV_PART_MAIN
   );
+}
+
+// Startup animation rings pulse while the PRO13 logo is displayed.
+void animateIntroRings(lv_timer_t *timer) {
+  introAnimationPhase++;
+  int pulse = (introAnimationPhase % 20) * 5;
+
+  if (pulse > 50) {
+    pulse = 100 - pulse;
+  }
+
+  lv_obj_set_style_border_opa(
+    introRings[0], 110 + pulse, LV_PART_MAIN
+  );
+  lv_obj_set_style_border_opa(
+    introRings[1], 150 + pulse, LV_PART_MAIN
+  );
+  lv_obj_set_style_border_opa(
+    introRings[2], 110 + pulse, LV_PART_MAIN
+  );
+}
+
+// Called automatically after the 10-second startup intro.
+void finishIntro(lv_timer_t *timer) {
+  lv_scr_load(clockScreen);
+  lv_timer_del(timer);
+
+  if (introAnimationTimer != NULL) {
+    lv_timer_del(introAnimationTimer);
+    introAnimationTimer = NULL;
+  }
+}
+
+// Show the PRO13 logo and creator credit for 10 seconds.
+void createIntro() {
+  introScreen = lv_obj_create(NULL);
+  lv_obj_set_style_bg_color(
+    introScreen, lv_color_hex(0x02040D), LV_PART_MAIN
+  );
+
+  introRings[0] = lv_obj_create(introScreen);
+  introRings[1] = lv_obj_create(introScreen);
+  introRings[2] = lv_obj_create(introScreen);
+
+  int sizes[3] = {340, 280, 220};
+  uint32_t colors[3] = {0x164D78, 0x245BFF, 0x8A62FF};
+
+  for (int i = 0; i < 3; i++) {
+    lv_obj_set_size(introRings[i], sizes[i], sizes[i]);
+    lv_obj_center(introRings[i]);
+    lv_obj_set_style_radius(
+      introRings[i], LV_RADIUS_CIRCLE, LV_PART_MAIN
+    );
+    lv_obj_set_style_bg_opa(
+      introRings[i], LV_OPA_TRANSP, LV_PART_MAIN
+    );
+    lv_obj_set_style_border_width(
+      introRings[i], 3, LV_PART_MAIN
+    );
+    lv_obj_set_style_border_color(
+      introRings[i], lv_color_hex(colors[i]), LV_PART_MAIN
+    );
+    lv_obj_set_style_border_opa(
+      introRings[i], 150, LV_PART_MAIN
+    );
+    lv_obj_set_style_pad_all(
+      introRings[i], 0, LV_PART_MAIN
+    );
+    lv_obj_clear_flag(
+      introRings[i], LV_OBJ_FLAG_CLICKABLE
+    );
+  }
+
+  lv_obj_t *logo = lv_label_create(introScreen);
+  lv_label_set_text(logo, "PRO13");
+  lv_obj_set_style_text_color(
+    logo, lv_color_hex(0x39F2FF), LV_PART_MAIN
+  );
+  lv_obj_set_style_text_font(
+    logo, &lv_font_montserrat_32, LV_PART_MAIN
+  );
+  lv_obj_align(logo, LV_ALIGN_CENTER, 0, -18);
+
+  lv_obj_t *tagline = lv_label_create(introScreen);
+  lv_label_set_text(tagline, "NEON COMMAND CENTER");
+  lv_obj_set_style_text_color(
+    tagline, lv_color_hex(0xA18BFF), LV_PART_MAIN
+  );
+  lv_obj_set_style_text_font(
+    tagline, &lv_font_montserrat_20, LV_PART_MAIN
+  );
+  lv_obj_align(tagline, LV_ALIGN_CENTER, 0, 30);
+
+  lv_obj_t *credit = lv_label_create(introScreen);
+  lv_label_set_text(credit, "MADE BY AVI ROSENBERG");
+  lv_obj_set_style_text_color(
+    credit, lv_color_hex(0xC0C8E8), LV_PART_MAIN
+  );
+  lv_obj_set_style_text_font(
+    credit, &lv_font_montserrat_20, LV_PART_MAIN
+  );
+  lv_obj_align(credit, LV_ALIGN_BOTTOM_MID, 0, -65);
+
+  introAnimationTimer = lv_timer_create(
+    animateIntroRings, 100, NULL
+  );
+
+  lv_timer_create(finishIntro, 10000, NULL);
 }
 
 void backToMenu(lv_event_t *e) {
@@ -548,7 +660,7 @@ void setup() {
   addAccentBar(clockScreen, 45, 150, 65, 0x19DFFF);
   addAccentBar(clockScreen, 300, 150, 65, 0x8A62FF);
   addAccentBar(clockScreen, 65, 355, 45, 0x8A62FF);
-  addAccentBar(clockScreen, 300, 355, 45, 0x19DFFF);
+  addAccentBar(clockScreen, 300, 355, 65, 0x19DFFF);
 
   lv_obj_t *brand = lv_label_create(clockScreen);
   lv_label_set_text(brand, "P R O 1 3");
@@ -594,7 +706,11 @@ void setup() {
 
   createMenu();
 
-  USBSerial.println("Pro13 2.0 ready");
+  // Show the 10-second startup intro before the clock.
+  createIntro();
+  lv_scr_load(introScreen);
+
+  USBSerial.println("Pro13 startup intro ready");
 }
 
 void loop() {
