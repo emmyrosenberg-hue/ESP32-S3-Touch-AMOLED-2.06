@@ -29,8 +29,11 @@ lv_obj_t *clockScreen;
 lv_obj_t *menuScreen;
 lv_obj_t *appScreen = NULL;
 
+lv_obj_t *rings[3];
+
 SensorPCF85063 rtc;
-uint32_t lastMillis;
+uint32_t lastMillis = 0;
+uint8_t animationPhase = 0;
 
 #define DIRECT_RENDER_MODE
 
@@ -83,13 +86,10 @@ void my_disp_flush(
 #ifndef DIRECT_RENDER_MODE
   uint32_t w = lv_area_get_width(area);
   uint32_t h = lv_area_get_height(area);
-
   gfx->draw16bitRGBBitmap(
-    area->x1, area->y1,
-    (uint16_t *)px_map, w, h
+    area->x1, area->y1, (uint16_t *)px_map, w, h
   );
 #endif
-
   lv_disp_flush_ready(display);
 }
 
@@ -129,7 +129,6 @@ void rounder_event_cb(lv_event_t *e) {
   area->y2 = ((y2 >> 1) << 1) + 1;
 }
 
-// Decorative neon ring
 void addRing(
   lv_obj_t *parent,
   int size,
@@ -166,14 +165,12 @@ void addRing(
   lv_obj_clear_flag(ring, LV_OBJ_FLAG_CLICKABLE);
 }
 
-// Decorative neon bar
 void addAccentBar(
   lv_obj_t *parent,
   int x,
   int y,
   int w,
-  uint32_t color,
-  int opacity
+  uint32_t color
 ) {
   lv_obj_t *bar = lv_obj_create(parent);
 
@@ -185,11 +182,34 @@ void addAccentBar(
     bar, lv_color_hex(color), LV_PART_MAIN
   );
   lv_obj_set_style_bg_opa(
-    bar, opacity, LV_PART_MAIN
+    bar, LV_OPA_80, LV_PART_MAIN
   );
   lv_obj_set_style_border_width(bar, 0, LV_PART_MAIN);
 
   lv_obj_clear_flag(bar, LV_OBJ_FLAG_CLICKABLE);
+}
+
+// Gentle pulsing animation for the neon rings
+void animateRings(lv_timer_t *timer) {
+  animationPhase++;
+
+  int pulse = (animationPhase % 20) * 5;
+
+  if (pulse > 50) {
+    pulse = 100 - pulse;
+  }
+
+  lv_obj_set_style_border_opa(
+    rings[0], 100 + pulse, LV_PART_MAIN
+  );
+
+  lv_obj_set_style_border_opa(
+    rings[1], 150 + pulse, LV_PART_MAIN
+  );
+
+  lv_obj_set_style_border_opa(
+    rings[2], 100 + pulse, LV_PART_MAIN
+  );
 }
 
 void backToMenu(lv_event_t *e) {
@@ -217,7 +237,7 @@ void openApp(lv_event_t *e) {
   lv_label_set_text(brand, "P R O 1 3");
 
   lv_obj_set_style_text_color(
-    brand, lv_color_hex(0x8978FF), LV_PART_MAIN
+    brand, lv_color_hex(0x987BFF), LV_PART_MAIN
   );
 
   lv_obj_set_style_text_font(
@@ -270,11 +290,9 @@ void openApp(lv_event_t *e) {
 
   lv_obj_t *backLabel = lv_label_create(backButton);
   lv_label_set_text(backLabel, "BACK");
-
   lv_obj_set_style_text_color(
     backLabel, lv_color_hex(0xFFFFFF), LV_PART_MAIN
   );
-
   lv_obj_center(backLabel);
 
   lv_obj_add_event_cb(
@@ -284,11 +302,7 @@ void openApp(lv_event_t *e) {
   lv_scr_load(appScreen);
 }
 
-void createAppButton(
-  const char *name,
-  int x,
-  int y
-) {
+void createAppButton(const char *name, int x, int y) {
   lv_obj_t *btn = lv_button_create(menuScreen);
 
   lv_obj_set_size(btn, 170, 65);
@@ -392,7 +406,7 @@ void setup() {
 #endif
 
   USBSerial.begin(115200);
-  USBSerial.println("Starting Pro13");
+  USBSerial.println("Starting Pro13 2.0");
 
   if (!gfx->begin()) {
     USBSerial.println("Display initialization failed!");
@@ -414,11 +428,10 @@ void setup() {
 
   if (!rtc.begin(Wire, IIC_SDA, IIC_SCL)) {
     USBSerial.println("RTC initialization failed!");
-    while (1) {
-      delay(1000);
-    }
+    while (1) delay(1000);
   }
 
+  // Existing clock starting time retained
   rtc.setDateTime(2025, 7, 21, 11, 9, 41);
 
   lv_init();
@@ -462,18 +475,12 @@ void setup() {
 
 #ifdef DIRECT_RENDER_MODE
   lv_display_set_buffers(
-    disp,
-    disp_draw_buf,
-    NULL,
-    bufSize * 2,
+    disp, disp_draw_buf, NULL, bufSize * 2,
     LV_DISPLAY_RENDER_MODE_DIRECT
   );
 #else
   lv_display_set_buffers(
-    disp,
-    disp_draw_buf,
-    NULL,
-    bufSize * 2,
+    disp, disp_draw_buf, NULL, bufSize * 2,
     LV_DISPLAY_RENDER_MODE_PARTIAL
   );
 #endif
@@ -486,21 +493,62 @@ void setup() {
     disp, rounder_event_cb, LV_EVENT_INVALIDATE_AREA, NULL
   );
 
-  // Neon clock screen
   clockScreen = lv_scr_act();
 
   lv_obj_set_style_bg_color(
     clockScreen, lv_color_hex(0x030611), LV_PART_MAIN
   );
 
-  addRing(clockScreen, 350, 2, 0x172B59, LV_OPA_50);
-  addRing(clockScreen, 300, 2, 0x164D78, LV_OPA_60);
-  addRing(clockScreen, 250, 3, 0x6B4DFF, LV_OPA_50);
+  rings[0] = lv_obj_create(clockScreen);
+  rings[1] = lv_obj_create(clockScreen);
+  rings[2] = lv_obj_create(clockScreen);
 
-  addAccentBar(clockScreen, 45, 150, 65, 0x19DFFF, LV_OPA_80);
-  addAccentBar(clockScreen, 300, 150, 65, 0x8A62FF, LV_OPA_80);
-  addAccentBar(clockScreen, 65, 355, 45, 0x8A62FF, LV_OPA_70);
-  addAccentBar(clockScreen, 300, 355, 45, 0x19DFFF, LV_OPA_70);
+  lv_obj_t *ringList[3] = {
+    rings[0], rings[1], rings[2]
+  };
+
+  int ringSizes[3] = {350, 300, 250};
+  uint32_t ringColors[3] = {
+    0x172B59, 0x164D78, 0x6B4DFF
+  };
+
+  for (int i = 0; i < 3; i++) {
+    lv_obj_set_size(ringList[i], ringSizes[i], ringSizes[i]);
+    lv_obj_center(ringList[i]);
+
+    lv_obj_set_style_radius(
+      ringList[i], LV_RADIUS_CIRCLE, LV_PART_MAIN
+    );
+
+    lv_obj_set_style_bg_opa(
+      ringList[i], LV_OPA_TRANSP, LV_PART_MAIN
+    );
+
+    lv_obj_set_style_border_width(
+      ringList[i], 2, LV_PART_MAIN
+    );
+
+    lv_obj_set_style_border_color(
+      ringList[i], lv_color_hex(ringColors[i]), LV_PART_MAIN
+    );
+
+    lv_obj_set_style_border_opa(
+      ringList[i], 130, LV_PART_MAIN
+    );
+
+    lv_obj_set_style_pad_all(
+      ringList[i], 0, LV_PART_MAIN
+    );
+
+    lv_obj_clear_flag(
+      ringList[i], LV_OBJ_FLAG_CLICKABLE
+    );
+  }
+
+  addAccentBar(clockScreen, 45, 150, 65, 0x19DFFF);
+  addAccentBar(clockScreen, 300, 150, 65, 0x8A62FF);
+  addAccentBar(clockScreen, 65, 355, 45, 0x8A62FF);
+  addAccentBar(clockScreen, 300, 355, 45, 0x19DFFF);
 
   lv_obj_t *brand = lv_label_create(clockScreen);
   lv_label_set_text(brand, "P R O 1 3");
@@ -541,9 +589,12 @@ void setup() {
 
   lv_obj_align(dateLabel, LV_ALIGN_CENTER, 0, 55);
 
+  // Pulse animation: changes ring brightness
+  lv_timer_create(animateRings, 100, NULL);
+
   createMenu();
 
-  USBSerial.println("Pro13 setup complete");
+  USBSerial.println("Pro13 2.0 ready");
 }
 
 void loop() {
@@ -554,10 +605,8 @@ void loop() {
   gfx->flush();
 #else
   gfx->draw16bitRGBBitmap(
-    0, 0,
-    (uint16_t *)disp_draw_buf,
-    screenWidth,
-    screenHeight
+    0, 0, (uint16_t *)disp_draw_buf,
+    screenWidth, screenHeight
   );
 #endif
 #else
